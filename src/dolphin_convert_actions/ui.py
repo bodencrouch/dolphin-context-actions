@@ -29,8 +29,11 @@ def error_dialog(title: str, msg: str):
     kdialog("--title", title, "--error", msg)
 
 
-def info_dialog(title: str, msg: str):
-    kdialog("--title", title, "--msgbox", msg)
+def info_dialog(title: str, msg: str, width: int = 0, height: int = 0):
+    args = ["--title", title, "--msgbox", msg]
+    if width > 0 and height > 0:
+        args.extend(["--geometry", f"{width}x{height}"])
+    kdialog(*args)
 
 
 def confirm_dialog(title: str, msg: str) -> bool:

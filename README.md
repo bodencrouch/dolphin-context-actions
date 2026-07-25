@@ -36,6 +36,23 @@ files with all 7 formats available as one-click actions.
 - **Configurable defaults** — set your preferred audio format and GIF preset
 - **Notifications** — desktop notification on completion (or errors)
 
+### Link Shell Extension Features (NEW)
+
+Inspired by [Hermann Schinagl's Link Shell Extension](https://schinagl.priv.at/nt/hardlinkshellext/linkshellextension.html) for Windows, this implementation brings link management functionality to KDE Dolphin on Linux:
+
+- **Pick Link Source** — Select files/folders to use as source for creating links
+- **Drop As...** — Submenu with link creation options:
+  - **Drop Hardlink** — Create hardlinks to picked files
+  - **Drop Symlink** — Create symbolic links to picked items
+- **Hardlink Clone** — Create a directory tree with hardlinks to source files
+- **Symlink Clone** — Create a directory tree with symlinks to source items
+- **Smart Copy** — Copy directory structure while preserving inner hardlink/symlink relations
+- **Link Properties** — View information about hardlinks and symlinks including reference counts
+- **Enumerate Hardlinks** — Find all hardlink siblings of a file
+- **Cancel Link Creation** — Cancel the current pick operation
+- **Auto Rename** — Automatic renaming when creating links in the same directory
+- **Relative Symlinks** — Option to create relative symlinks when possible
+
 ## Installation
 
 See [INSTALL.md](INSTALL.md) for every available method:
@@ -66,6 +83,13 @@ supported media file.
 4. Right-click an `.mp3` → **Audio Converter** → **Convert to FLAC**
 5. Right-click any image → **Convert Actions** → **Upload to Imgur**
 
+### Link Shell Extension Quick Start
+
+1. Right-click any file/folder → **Link Shell Extension** → **Pick Link Source**
+2. Navigate to destination folder, right-click in background → **Link Shell Extension** → **Drop As…** → choose **Drop Hardlink** or **Drop Symlink**
+3. For directory clones: Right-click a folder → **Link Shell Extension** → **Hardlink Clone…** or **Symlink Clone…**, then enter target directory
+4. To view link info: Right-click any file → **Link Shell Extension** → **Link Properties**
+
 ## Configuration
 
 Right-click any media file → **Convert Actions** → **Configure…** to open
@@ -81,9 +105,24 @@ Configuration is stored in `~/.config/dolphin-convert-actions/config.json`.
 ## Requirements
 
 - **Python 3.10+**
-- **ffmpeg** (≥ 4.4) with ffprobe
+- **ffmpeg** (≥ 4.4) with ffprobe (for media conversion only)
 - **kdialog** (part of KDE)
 - **libnotify** (for desktop notifications)
+
+## Limitations
+
+### Link Shell Extension on Linux
+
+The Link Shell Extension features work on most modern Linux filesystems (ext4, btrfs, xfs, etc.) but have some limitations compared to the Windows version:
+
+- **No Junctions** — NTFS Junctions are Windows-specific and cannot be created on Linux
+- **No Volume Mountpoints** — Windows Volume Mountpoints are not supported on Linux
+- **Directory Hardlinks** — On most Unix filesystems, directories cannot be hardlinked (symlinks are used instead)
+- **Smart Move** — Automatic interception of file manager move operations is not available; use the manual Smart Copy + delete original workflow
+- **Reparse Points** — NTFS-specific reparse point operations are not applicable on Linux
+- **Backup Mode** — The Windows version's backup mode with elevated privileges is not implemented
+
+All other features (hardlinks, symlinks, clones, smart copy, link properties, enumeration) work as expected on Linux.
 
 ## Project structure
 
@@ -99,12 +138,15 @@ Configuration is stored in `~/.config/dolphin-convert-actions/config.json`.
 │   ├── flatpak/                # Flatpak manifest
 │   └── appimage/               # AppImage builder
 ├── servicemenus/
-│   ├── dolphin-convert-actions.desktop    # Smart menu (all media)
-│   └── dolphin-audio-converter.desktop    # Dedicated audio submenu
+│   ├── dolphin-convert-actions.desktop         # Smart menu (all media)
+│   ├── dolphin-audio-converter.desktop         # Dedicated audio submenu
+│   ├── dolphin-link-extension.desktop          # Link Shell Extension menu
+│   └── dolphin-link-extension-bg.desktop       # Link Shell Extension (folder background)
 ├── src/dolphin_convert_actions/
 │   ├── cli.py                  # CLI entry point + smart dispatch
 │   ├── ui.py                   # kdialog progress bars / dialogs
 │   ├── config.py               # Config management
+│   ├── link_ops.py             # Link Shell Extension operations
 │   ├── converters/
 │   │   ├── audio.py            # Audio transcoding (7 formats)
 │   │   └── video.py            # GIF/MP4/WebM/MKV + audio extraction
