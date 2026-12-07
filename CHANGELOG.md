@@ -25,6 +25,39 @@
 - **Fixed:** five negated `grep` assertions in the plugin menu test were
   inert under `set -e` and could never fail.
 
+## [0.2.0](https://github.com/bodencrouch/dolphin-context-actions/compare/v0.1.0...v0.2.0) (2026-12-07)
+
+
+### Features
+
+* add a 7-Zip-style Archive submenu and keep tests off the desktop ([0e44fbe](https://github.com/bodencrouch/dolphin-context-actions/commit/0e44fbec2c0438b08c169754880d4bc934b968dc))
+* add a Rust crate that replaces the Python helper CLI ([fffc9af](https://github.com/bodencrouch/dolphin-context-actions/commit/fffc9af82712292f07356011b0cca9d7a16dc462))
+* add a Rust crate that replaces the Python helper CLI ([7b0cb76](https://github.com/bodencrouch/dolphin-context-actions/commit/7b0cb766f63bfd5f51b2ad1c19096270008491a9))
+* **helper:** extract without 7z and report CLI jobs to Plasma ([d6e3e19](https://github.com/bodencrouch/dolphin-context-actions/commit/d6e3e19946282de2613b7dfd45930d77b217bea6))
+* **plugin:** run Extract Here / Extract to as native Dolphin jobs ([5aaed0d](https://github.com/bodencrouch/dolphin-context-actions/commit/5aaed0d63c5ae4c709477822058d948e562c25c1))
+* rename dropped links on collision instead of failing ([42fffa2](https://github.com/bodencrouch/dolphin-context-actions/commit/42fffa2d8bace0e140b73b453e9a38ab0fcf9dd1))
+* ship as a Dolphin "Download New Services" package with full CI/CD ([4712c31](https://github.com/bodencrouch/dolphin-context-actions/commit/4712c3165cbcb29228f318bfc9d5208c05199267))
+* unify Dolphin file conversion actions ([#1](https://github.com/bodencrouch/dolphin-context-actions/issues/1)) ([1b3bf9a](https://github.com/bodencrouch/dolphin-context-actions/commit/1b3bf9aa4dc648c5bd91ecfed1675b98c87c6188))
+
+
+### Bug Fixes
+
+* close rust-port review leftovers ([e07377e](https://github.com/bodencrouch/dolphin-context-actions/commit/e07377ec8e965589dd15134ce3df22d3206710ca))
+* close rust-port review leftovers ([883ea97](https://github.com/bodencrouch/dolphin-context-actions/commit/883ea974d221ff6bc31f065d14969ea12c00758c))
+* don't crash or hang when notify-send/kdialog are missing ([2bb846b](https://github.com/bodencrouch/dolphin-context-actions/commit/2bb846b0e6c084a5a1024216c124d5aba05f53ba))
+* harden media converters against real ffmpeg/encoder failures ([4a0e9af](https://github.com/bodencrouch/dolphin-context-actions/commit/4a0e9afc43aa9446ce1d495455005eb7a677d268))
+* scope GHNS uninstall convert menus to context-actions product ([24cf204](https://github.com/bodencrouch/dolphin-context-actions/commit/24cf204d7b0688d073ea21095ae9242b5ccd411c))
+* serialize tests that mutate process-global env ([c2d5df9](https://github.com/bodencrouch/dolphin-context-actions/commit/c2d5df9b397775edc09c7d21a7f54653a666266f))
+* serialize tests that mutate process-global env ([431b7a8](https://github.com/bodencrouch/dolphin-context-actions/commit/431b7a8e3c2aa9ce34dbe68564270e1c8e72265d))
+* support Python 3.10 by making tomllib a soft dependency ([eafd5d8](https://github.com/bodencrouch/dolphin-context-actions/commit/eafd5d80fe05c3e6248d9074b409fb092d6535da))
+
+
+### Documentation
+
+* drop the Python package and describe the Rust helper ([1d96492](https://github.com/bodencrouch/dolphin-context-actions/commit/1d96492827f2fadafeb4e7f178f95346fed5bacb))
+* drop the Python package and describe the Rust helper ([43534e0](https://github.com/bodencrouch/dolphin-context-actions/commit/43534e083a472975e1f44dee810f17ca4aed8136))
+* list fallback extractors in store listings and install zip in CI ([fd12fb9](https://github.com/bodencrouch/dolphin-context-actions/commit/fd12fb9df0749eb774840c069991c5dc700cb08f))
+
 ## 0.1.0 (2026-08-22)
 
 - **Dropping onto a name that is already taken now renames instead of
