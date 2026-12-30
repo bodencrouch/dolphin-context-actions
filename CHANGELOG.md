@@ -25,6 +25,13 @@
 - **Fixed:** five negated `grep` assertions in the plugin menu test were
   inert under `set -e` and could never fail.
 
+## [0.2.1](https://github.com/bodencrouch/dolphin-context-actions/compare/v0.2.0...v0.2.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **release:** bump CMakeLists.txt to 0.2.0 and enforce tarball tag match ([e86403f](https://github.com/bodencrouch/dolphin-context-actions/commit/e86403f4d4c34675579619d124001bf15b12a924))
+
 ## [0.2.0](https://github.com/bodencrouch/dolphin-context-actions/compare/v0.1.0...v0.2.0) (2026-12-30)
 
 
