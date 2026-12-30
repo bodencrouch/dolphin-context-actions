@@ -1,11 +1,14 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-  "release-type": "python",
+  "release-type": "simple",
   "include-component-in-tag": false,
   "packages": {
     ".": {
       "package-name": "dolphin-context-actions",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        "CMakeLists.txt"
+      ]
     }
   }
 }
