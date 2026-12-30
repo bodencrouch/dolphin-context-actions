@@ -151,7 +151,7 @@ fi
 
 listing="$("$root/dolphin-context-actions" --list-file-conversions)"
 count="$(printf '%s\n' "$listing" | wc -l)"
-printf '%s\n' "$listing" | grep -q "pdf-to-md"
+grep -q "pdf-to-md" <<<"$listing"
 [ "$count" -ge 20 ]
 echo "ok: bundled binary lists ${count} conversions"
 
