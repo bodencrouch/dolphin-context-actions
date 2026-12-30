@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Service
-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-Priority=TopLevel
 MimeType=all/allfiles;inode/directory;application/zip;application/x-7z-compressed;application/x-tar;application/gzip;application/x-bzip;application/x-bzip2;application/x-xz;application/x-rar;application/vnd.rar;application/x-iso9660-image;
 Actions=extractHere;extractTo;extract;test;compress;compress7z;compressZip;compressEmail;sha256;crc32;
 X-KDE-Submenu=Archive

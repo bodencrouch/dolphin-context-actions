@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Service
-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-Priority=TopLevel
 MimeType=image/gif;video/*;audio/*;image/png;image/jpeg;
 Actions=toGif;toMp4;toWebm;extractAudio;uploadImgur;smartMenu;configure;
 X-KDE-Submenu=Context Actions

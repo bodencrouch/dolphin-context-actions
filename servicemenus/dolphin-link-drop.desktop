@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Service
-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-Priority=TopLevel
 MimeType=inode/directory;
 Actions=dropHardlink;dropSymlink;hardlinkClone;symlinkClone;smartCopy;
 X-KDE-Submenu=Link

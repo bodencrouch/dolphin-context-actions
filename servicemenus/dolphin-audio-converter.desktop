@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Service
-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-Priority=TopLevel
 MimeType=audio/*;video/*;
 Actions=convertToMp3;convertToOgg;convertToFlac;convertToWav;convertToM4a;convertToOpus;convertToAlac;configure;
 X-KDE-Submenu=Audio Converter

@@ -36,7 +36,6 @@ if(BUILD_TESTING)
         tests/test_helper.cpp
         archive_ops.cpp
         extract_plan.cpp
-    extract_plan.cpp
         plasma_job.cpp
         file_converter.cpp
         file_converter_menus.cpp

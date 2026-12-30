@@ -224,6 +224,8 @@ private:
         }
         return QStandardPaths::findExecutable(helperName(),
                                               {QDir::homePath() + QStringLiteral("/.local/bin"),
+                                               QDir::homePath() + QStringLiteral("/.local/share/dolphin-link"),
+                                               QDir::homePath() + QStringLiteral("/.local/share/dolphin-context-actions"),
                                                QStringLiteral("/usr/local/bin"),
                                                QStringLiteral("/usr/bin")});
     }

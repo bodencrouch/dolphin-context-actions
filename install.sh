@@ -81,6 +81,13 @@ install_link_plugin() {
         -DCMAKE_INSTALL_PREFIX=/usr
     cmake --build build/kio-plugin --parallel
     sudo cmake --install build/kio-plugin
+
+    # Remove static GHNS fallback menus so Dolphin does not show duplicate
+    # Link and Archive entries alongside the stateful KIO plugins.
+    rm -f \
+        "${SERVICEDIR}/dolphin-link-pick.desktop" \
+        "${SERVICEDIR}/dolphin-link-drop.desktop" \
+        "${SERVICEDIR}/dolphin-archive.desktop"
 }
 
 echo "=== Dolphin Context Actions Installer ==="
@@ -95,9 +102,17 @@ echo ""
 install_link_plugin
 echo ""
 
+plugin_dir="/usr/lib/x86_64-linux-gnu/qt6/plugins/kf6/kfileitemaction"
+if command -v qtpaths6 >/dev/null 2>&1; then
+    detected_plugins="$(qtpaths6 --plugin-dir 2>/dev/null || true)"
+    if [ -n "$detected_plugins" ]; then
+        plugin_dir="${detected_plugins}/kf6/kfileitemaction"
+    fi
+fi
+
 echo "=== Installation complete ==="
 echo "  Service menus: ${SERVICEDIR}/"
-echo "  Link plugin:   /usr/lib64/qt6/plugins/kf6/kfileitemaction/"
+echo "  Link plugin:   ${plugin_dir}/"
 echo "  Config dir:    ${CONFIGDIR}/"
 echo "  Bin dir:       ${HOME}/.local/bin/"
 echo ""

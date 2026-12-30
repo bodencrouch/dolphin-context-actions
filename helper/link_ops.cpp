@@ -12,6 +12,8 @@
 #include <QJsonObject>
 #include <QStandardPaths>
 
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static const int kMaxRenameAttempts = 50;
@@ -241,6 +243,48 @@ bool hardlinkClone(const QString &sourceDir, const QString &targetDir)
     return true;
 }
 
+static QString readRawSymlinkTarget(const QString &path)
+{
+    const QByteArray encodedPath = QFile::encodeName(path);
+    struct stat st{};
+    size_t bufSize = 256;
+    if (::lstat(encodedPath.constData(), &st) == 0 && S_ISLNK(st.st_mode) && st.st_size > 0)
+        bufSize = static_cast<size_t>(st.st_size) + 1;
+    for (int i = 0; i < 6; ++i) {
+        QByteArray buf(static_cast<qsizetype>(bufSize), '\0');
+        const ssize_t len = ::readlink(encodedPath.constData(), buf.data(), bufSize);
+        if (len < 0)
+            return {};
+        if (static_cast<size_t>(len) < bufSize)
+            return QFile::decodeName(buf.left(len));
+        bufSize *= 2;
+    }
+    return {};
+}
+
+static bool copyTreeSymlink(const QString &source, const QString &dest, const QString &destRootCanonical, bool relative)
+{
+    if (!QDir().mkpath(dest))
+        return false;
+    QDir src(source);
+    const auto entries = src.entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden | QDir::System);
+    for (const QFileInfo &entry : entries) {
+        const QString entryPath = entry.absoluteFilePath();
+        if (!entry.isSymLink() && !destRootCanonical.isEmpty() && entry.canonicalFilePath() == destRootCanonical)
+            continue;
+        const QString out = dest + QLatin1Char('/') + entry.fileName();
+        if (entry.isSymLink() || !entry.isDir()) {
+            const QString linkValue = relative ? QDir(dest).relativeFilePath(entryPath) : entryPath;
+            if (::symlink(QFile::encodeName(linkValue).constData(), QFile::encodeName(out).constData()) != 0)
+                return false;
+        } else {
+            if (!copyTreeSymlink(entryPath, out, destRootCanonical, relative))
+                return false;
+        }
+    }
+    return true;
+}
+
 bool symlinkClone(const QString &sourceDir, const QString &targetDir, bool relative)
 {
     const QFileInfo source(sourceDir);
@@ -251,26 +295,103 @@ bool symlinkClone(const QString &sourceDir, const QString &targetDir, bool relat
     const QFileInfo target(targetDir);
     const QString clone = createWithRename(
         target.absolutePath(), target.fileName(), QStringLiteral("Symlink Clone"), false,
-        [](const QString &path) { return QDir().mkdir(path); });
-    if (clone.isEmpty()) {
+        [](const QString &path) { return ::mkdir(QFile::encodeName(path).constData(), 0755) == 0; });
+    const QString cloneCanonical = clone.isEmpty() ? QString() : QFileInfo(clone).canonicalFilePath();
+    if (clone.isEmpty() || !copyTreeSymlink(source.absoluteFilePath(), clone, cloneCanonical, relative)) {
         ui::errorDialog(QStringLiteral("Symlink Clone"), QStringLiteral("Clone failed"));
+        if (!clone.isEmpty())
+            QDir(clone).removeRecursively();
         return false;
     }
-    QDir src(source.absoluteFilePath());
-    const auto entries = src.entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries);
+    ui::notify(QStringLiteral("Symlink Clone Created"), QFileInfo(clone).fileName(), QStringLiteral("folder"));
+    return true;
+}
+
+static bool copyFileContents(const QString &sourcePath, QFile &destFile)
+{
+    QFile srcFile(sourcePath);
+    if (!srcFile.open(QIODevice::ReadOnly))
+        return false;
+    char buf[65536];
+    while (!srcFile.atEnd()) {
+        const qint64 n = srcFile.read(buf, sizeof(buf));
+        if (n < 0)
+            return false;
+        if (n == 0)
+            break;
+        if (destFile.write(buf, n) != n)
+            return false;
+    }
+    if (!destFile.flush())
+        return false;
+    destFile.setPermissions(srcFile.permissions());
+    return true;
+}
+
+static bool copyFileExclusive(const QString &sourcePath, const QString &destPath)
+{
+    const int fd = ::open(QFile::encodeName(destPath).constData(), O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if (fd < 0)
+        return false;
+    QFile destFile;
+    if (!destFile.open(fd, QIODevice::WriteOnly, QFileDevice::AutoCloseHandle)) {
+        const int savedErrno = errno;
+        ::close(fd);
+        QFile::remove(destPath);
+        errno = savedErrno;
+        return false;
+    }
+    const bool ok = copyFileContents(sourcePath, destFile);
+    const int savedErrno = errno;
+    destFile.close();
+    if (!ok) {
+        QFile::remove(destPath);
+        errno = savedErrno;
+    }
+    return ok;
+}
+
+static bool copyTreeSmart(const QString &sourceRoot, const QString &destRoot, const QString &destRootCanonical,
+                          const QString &sourceDir, const QString &destDir)
+{
+    if (!QDir().mkpath(destDir))
+        return false;
+    const QString rootCanonical = QFileInfo(sourceRoot).canonicalFilePath();
+    const auto entries = QDir(sourceDir).entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden | QDir::System);
     for (const QFileInfo &entry : entries) {
-        if (entry.absoluteFilePath() == clone)
+        const QString entryPath = entry.absoluteFilePath();
+        if (!entry.isSymLink() && !destRootCanonical.isEmpty() && entry.canonicalFilePath() == destRootCanonical)
             continue;
-        const QString out = clone + QLatin1Char('/') + entry.fileName();
-        if (entry.isDir() && !entry.isSymLink()) {
-            QDir().mkpath(out);
+        const QString out = destDir + QLatin1Char('/') + entry.fileName();
+        if (entry.isSymLink()) {
+            const QString rawTarget = readRawSymlinkTarget(entryPath);
+            if (rawTarget.isEmpty())
+                return false;
+            QString newTarget = rawTarget;
+            const bool isAbs = QFileInfo(rawTarget).isAbsolute();
+            const QString resolved = QDir::cleanPath(isAbs ? rawTarget : QDir(entry.absolutePath()).absoluteFilePath(rawTarget));
+            if (!rootCanonical.isEmpty()
+                && (resolved == rootCanonical || resolved.startsWith(rootCanonical + QLatin1Char('/')))) {
+                const QString relFromRoot = QDir(rootCanonical).relativeFilePath(resolved);
+                const QString newAbs = relFromRoot.isEmpty() || relFromRoot == QLatin1String(".")
+                    ? destRoot
+                    : QDir::cleanPath(QDir(destRoot).absoluteFilePath(relFromRoot));
+                newTarget = isAbs ? newAbs : QDir(destDir).relativeFilePath(newAbs);
+            } else if (!isAbs) {
+                newTarget = QDir(destDir).relativeFilePath(resolved);
+            }
+            if (::symlink(QFile::encodeName(newTarget).constData(), QFile::encodeName(out).constData()) != 0)
+                return false;
+        } else if (entry.isDir()) {
+            if (!copyTreeSmart(sourceRoot, destRoot, destRootCanonical, entryPath, out))
+                return false;
         } else {
-            const QString value = relative ? QDir(clone).relativeFilePath(entry.absoluteFilePath())
-                                           : entry.absoluteFilePath();
-            ::symlink(QFile::encodeName(value).constData(), QFile::encodeName(out).constData());
+            if (!copyFileExclusive(entryPath, out))
+                return false;
         }
     }
-    ui::notify(QStringLiteral("Symlink Clone Created"), QFileInfo(clone).fileName(), QStringLiteral("folder"));
+    const QFile::Permissions srcPerms = QFileInfo(sourceDir).permissions();
+    QFile::setPermissions(destDir, srcPerms);
     return true;
 }
 
@@ -282,26 +403,42 @@ bool smartCopy(const QString &source, const QString &targetDir)
         ui::errorDialog(QStringLiteral("Smart Copy"), QStringLiteral("Target is not a valid directory: %1").arg(targetDir));
         return false;
     }
-    const bool split = !src.isDir();
-    if (src.isDir()) {
-        const QString dest = createWithRename(target.absoluteFilePath(), src.fileName(), QStringLiteral("Smart Copy"),
-                                              false, [](const QString &path) { return QDir().mkdir(path); });
-        if (dest.isEmpty())
+    struct stat srcStat{};
+    if (::lstat(QFile::encodeName(src.absoluteFilePath()).constData(), &srcStat) != 0) {
+        ui::errorDialog(QStringLiteral("Smart Copy"), QStringLiteral("Source does not exist: %1").arg(source));
+        return false;
+    }
+    if (S_ISDIR(srcStat.st_mode)) {
+        const QString dest = createWithRename(
+            target.absoluteFilePath(), src.fileName(), QStringLiteral("Smart Copy"), false,
+            [](const QString &path) { return ::mkdir(QFile::encodeName(path).constData(), 0755) == 0; });
+        const QString destCanonical = dest.isEmpty() ? QString() : QFileInfo(dest).canonicalFilePath();
+        if (dest.isEmpty() || !copyTreeSmart(src.absoluteFilePath(), dest, destCanonical, src.absoluteFilePath(), dest)) {
+            ui::errorDialog(QStringLiteral("Smart Copy"), QStringLiteral("Copy failed"));
+            if (!dest.isEmpty())
+                QDir(dest).removeRecursively();
             return false;
-        QDir().mkpath(dest);
-        const auto entries = QDir(src.absoluteFilePath()).entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries);
-        for (const QFileInfo &entry : entries) {
-            if (entry.absoluteFilePath() == dest)
-                continue;
-            QFile::copy(entry.absoluteFilePath(), dest + QLatin1Char('/') + entry.fileName());
         }
         ui::notify(QStringLiteral("Smart Copy Created"), QFileInfo(dest).fileName(), QStringLiteral("folder"));
         return true;
     }
+    if (!S_ISREG(srcStat.st_mode) && !S_ISLNK(srcStat.st_mode)) {
+        ui::errorDialog(QStringLiteral("Smart Copy"), QStringLiteral("Unsupported source file type: %1").arg(source));
+        return false;
+    }
+    const bool split = true;
     const QString dest = createWithRename(
         target.absoluteFilePath(), src.fileName(), QStringLiteral("Smart Copy"), split,
-        [](const QString &path) { return QFile(path).open(QIODevice::WriteOnly | QIODevice::NewOnly); });
-    if (dest.isEmpty() || !QFile::copy(src.absoluteFilePath(), dest)) {
+        [&](const QString &path) {
+            if (S_ISLNK(srcStat.st_mode)) {
+                const QString rawTarget = readRawSymlinkTarget(src.absoluteFilePath());
+                if (rawTarget.isEmpty())
+                    return false;
+                return ::symlink(QFile::encodeName(rawTarget).constData(), QFile::encodeName(path).constData()) == 0;
+            }
+            return copyFileExclusive(src.absoluteFilePath(), path);
+        });
+    if (dest.isEmpty()) {
         ui::errorDialog(QStringLiteral("Smart Copy"), QStringLiteral("Copy failed"));
         return false;
     }
@@ -312,18 +449,27 @@ bool smartCopy(const QString &source, const QString &targetDir)
 QStringList enumerateHardlinks(const QString &path)
 {
     const QFileInfo info(path);
-    if (!info.isFile())
+    struct stat targetStat{};
+    if (::lstat(QFile::encodeName(info.absoluteFilePath()).constData(), &targetStat) != 0
+        || !S_ISREG(targetStat.st_mode)) {
         return {};
+    }
     QStringList siblings;
-    QDirIterator it(info.absolutePath(), QDir::Files, QDirIterator::Subdirectories);
+    const QString selfPath = info.absoluteFilePath();
+    QDirIterator it(info.absolutePath(), QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         it.next();
-        if (it.fileInfo().absoluteFilePath() == info.absoluteFilePath()
-            || it.fileInfo().size() != info.size())
+        const QString candidate = it.fileInfo().absoluteFilePath();
+        if (candidate == selfPath)
             continue;
-        siblings << it.fileInfo().absoluteFilePath();
-        if (siblings.size() > 100)
-            break;
+        struct stat st{};
+        if (::lstat(QFile::encodeName(candidate).constData(), &st) != 0 || !S_ISREG(st.st_mode))
+            continue;
+        if (st.st_dev == targetStat.st_dev && st.st_ino == targetStat.st_ino) {
+            siblings << candidate;
+            if (siblings.size() >= 100)
+                break;
+        }
     }
     siblings.sort();
     return siblings;
@@ -332,17 +478,36 @@ QStringList enumerateHardlinks(const QString &path)
 void showHardlinkProperties(const QString &path)
 {
     const QFileInfo info(path);
-    if (!info.exists() && !info.isSymLink()) {
+    struct stat st{};
+    if (::lstat(QFile::encodeName(info.absoluteFilePath()).constData(), &st) != 0) {
         ui::errorDialog(QStringLiteral("Link Properties"), QStringLiteral("File does not exist: %1").arg(path));
         return;
     }
+    const QString escapedPath = info.absoluteFilePath().toHtmlEscaped();
     QString msg;
-    if (info.isSymLink()) {
-        msg = QStringLiteral("<b>Symbolic Link</b><br><br>Target: %1").arg(info.symLinkTarget());
-    } else if (info.isFile()) {
-        msg = QStringLiteral("<b>Regular File</b><br><br>Path: %1").arg(info.absoluteFilePath());
+    if (S_ISLNK(st.st_mode)) {
+        const bool broken = !QFileInfo(path).exists();
+        const QString rawTarget = readRawSymlinkTarget(info.absoluteFilePath()).toHtmlEscaped();
+        msg = QStringLiteral("<b>Symbolic Link</b><br><br>Path: %1<br>Target: %2<br>Status: %3<br>Inode: %4<br>Links: %5")
+                  .arg(escapedPath, rawTarget,
+                       broken ? QStringLiteral("Broken") : QStringLiteral("Valid"))
+                  .arg(static_cast<qulonglong>(st.st_ino))
+                  .arg(static_cast<qulonglong>(st.st_nlink));
+    } else if (S_ISREG(st.st_mode)) {
+        msg = QStringLiteral("<b>Regular File</b><br><br>Path: %1<br>Inode: %2<br>Hardlinks: %3")
+                  .arg(escapedPath)
+                  .arg(static_cast<qulonglong>(st.st_ino))
+                  .arg(static_cast<qulonglong>(st.st_nlink));
+    } else if (S_ISDIR(st.st_mode)) {
+        msg = QStringLiteral("<b>Directory</b><br><br>Path: %1<br>Inode: %2<br>Links: %3")
+                  .arg(escapedPath)
+                  .arg(static_cast<qulonglong>(st.st_ino))
+                  .arg(static_cast<qulonglong>(st.st_nlink));
     } else {
-        msg = QStringLiteral("<b>Directory</b><br><br>Path: %1").arg(info.absoluteFilePath());
+        msg = QStringLiteral("<b>Special File</b><br><br>Path: %1<br>Inode: %2<br>Links: %3")
+                  .arg(escapedPath)
+                  .arg(static_cast<qulonglong>(st.st_ino))
+                  .arg(static_cast<qulonglong>(st.st_nlink));
     }
     ui::infoDialog(QStringLiteral("Link Properties"), msg, 600, 400);
 }

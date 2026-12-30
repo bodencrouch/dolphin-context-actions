@@ -52,7 +52,8 @@ int generateMenus(const QString &outputDir, const QString &converterBin, const Q
             actionIds << desktopActionId(conv.id);
         actionIds << QStringLiteral("moreConversions");
 
-        QString text = QStringLiteral("[Desktop Entry]\nType=Service\nMimeType=%1;\nActions=%2;\n"
+        QString text = QStringLiteral("[Desktop Entry]\nType=Service\nX-KDE-ServiceTypes=KonqPopupMenu/Plugin\n"
+                                      "X-KDE-Priority=TopLevel\nMimeType=%1;\nActions=%2;\n"
                                       "X-KDE-Submenu=Convert\nIcon=document-convert\n\n")
                            .arg(mimeList.join(QLatin1Char(';')), actionIds.join(QLatin1Char(';')));
         for (int i = 0; i < featured.size(); ++i) {
